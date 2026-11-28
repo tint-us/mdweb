@@ -1,0 +1,14 @@
+services:
+  markitdown-web:
+    container_name: markitdown-web
+    build: .
+    image: markitdown-web:latest
+    restart: unless-stopped
+    ports:
+      - "${APP_PORT:-8086}:8000"
+    environment:
+      APP_USERNAME: ${APP_USERNAME}
+      APP_PASSWORD: ${APP_PASSWORD}
+      SECRET_KEY: ${SECRET_KEY}
+      MAX_UPLOAD_MB: ${MAX_UPLOAD_MB}
+      HTTPS_ONLY: ${HTTPS_ONLY}

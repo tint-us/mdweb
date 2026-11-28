@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="id" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MarkItDown Web Converter</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = { darkMode: 'class' };
+  </script>
+</head>
+<body class="min-h-screen bg-neutral-950 text-neutral-100 antialiased">
+  <header class="border-b border-neutral-800/80">
+    <div class="mx-auto flex max-w-5xl items-center justify-between px-4 py-4">
+      <div class="flex items-center gap-3">
+        <div class="flex h-9 w-9 items-center justify-center rounded-lg bg-indigo-600/15 ring-1 ring-indigo-500/30">
+          <svg xmlns="http://www.w3.org/2000/svg" class="h-5 w-5 text-indigo-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6M7 4h10a2 2 0 012 2v12a2 2 0 01-2 2H7a2 2 0 01-2-2V6a2 2 0 012-2z" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="text-sm font-semibold tracking-tight">MarkItDown Web Converter</h1>
+          <p class="text-xs text-neutral-500">Dokumen apapun menjadi Markdown</p>
+        </div>
+      </div>
+      <div class="flex items-center gap-3">
+        <span class="hidden text-xs text-neutral-400 sm:inline">{{ username }}</span>
+        <form method="post" action="/logout">
+          <button type="submit"
+            class="rounded-lg border border-neutral-700 px-3 py-1.5 text-xs font-medium text-neutral-300 transition hover:border-red-500/40 hover:text-red-400">
+            Logout
+          </button>
+        </form>
+      </div>
+    </div>
+  </header>
+
+  <main class="mx-auto max-w-5xl px-4 py-8">
+    <div class="grid gap-6 lg:grid-cols-2">
+      <!-- Upload panel -->
+      <section class="rounded-2xl border border-neutral-800 bg-neutral-900/50 p-5">
+        <h2 class="mb-1 text-sm font-semibold text-neutral-200">Unggah Dokumen</h2>
+        <p class="mb-4 text-xs text-neutral-500">Maksimal {{ max_upload_mb }} MB per file</p>
+
+        <label id="dropzone" for="fileInput"
+          class="flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed border-neutral-700 bg-neutral-950/50 px-6 py-12 text-center transition hover:border-indigo-500/60 hover:bg-indigo-500/5">
+          <svg xmlns="http://www.w3.org/2000/svg" class="mb-3 h-10 w-10 text-neutral-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 7.5 7.5 12M12 7.5V21" />
+          </svg>
+          <span class="text-sm font-medium text-neutral-300">Klik atau seret file ke sini</span>
+          <span class="mt-1 text-xs text-neutral-500">PDF, DOC, DOCX, PPT, PPTX, XLS, XLSX, CSV, JSON, XML, HTML, TXT, ZIP, EPUB, MP3, WAV</span>
+          <input id="fileInput" type="file" class="hidden"
+            accept=".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.csv,.json,.xml,.html,.txt,.zip,.epub,.mp3,.wav" />
+        </label>
+
+        <div id="fileInfo" class="mt-4 hidden rounded-lg border border-neutral-800 bg-neutral-950/60 px-3 py-2 text-xs text-neutral-400"></div>
+
+        <button id="convertBtn" disabled
+          class="mt-4 w-full rounded-lg bg-indigo-600 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-40">
+          Konversi ke Markdown
+        </button>
+
+        <div id="status" class="mt-3 hidden rounded-lg px-3 py-2 text-xs"></div>
+      </section>
+
+      <!-- Output panel -->
+      <section class="rounded-2xl border border-neutral-800 bg-neutral-900/50 p-5">
+        <div class="mb-3 flex items-center justify-between">
+          <h2 class="text-sm font-semibold text-neutral-200">Hasil Markdown</h2>
+          <div class="flex gap-2">
+            <button id="copyBtn" disabled
+              class="rounded-lg border border-neutral-700 px-3 py-1.5 text-xs font-medium text-neutral-300 transition hover:border-indigo-500/50 hover:text-indigo-400 disabled:opacity-40">
+              Copy MD
+            </button>
+            <button id="downloadBtn" disabled
+              class="rounded-lg border border-neutral-700 px-3 py-1.5 text-xs font-medium text-neutral-300 transition hover:border-indigo-500/50 hover:text-indigo-400 disabled:opacity-40">
+              Download .md
+            </button>
+          </div>
+        </div>
+        <textarea id="output" readonly spellcheck="false"
+          class="h-[420px] w-full resize-none rounded-xl border border-neutral-800 bg-neutral-950 p-4 font-mono text-xs leading-relaxed text-neutral-300 outline-none"
+          placeholder="Output Markdown akan muncul di sini..."></textarea>
+      </section>
+    </div>
+  </main>
+
+  <script>
+    const dropzone = document.getElementById('dropzone');
+    const fileInput = document.getElementById('fileInput');
+    const fileInfo = document.getElementById('fileInfo');
+    const convertBtn = document.getElementById('convertBtn');
+    const statusEl = document.getElementById('status');
+    const output = document.getElementById('output');
+    const copyBtn = document.getElementById('copyBtn');
+    const downloadBtn = document.getElementById('downloadBtn');
+
+    let selectedFile = null;
+    let resultFilename = 'output.md';
+
+    function setStatus(msg, type) {
+      statusEl.classList.remove('hidden', 'bg-green-500/10', 'text-green-400', 'border-green-500/30', 'bg-red-500/10', 'text-red-400', 'border-red-500/30', 'border');
+      statusEl.classList.add('border');
+      if (type === 'error') {
+        statusEl.classList.add('bg-red-500/10', 'text-red-400', 'border-red-500/30');
+      } else if (type === 'success') {
+        statusEl.classList.add('bg-green-500/10', 'text-green-400', 'border-green-500/30');
+      } else {
+        statusEl.classList.add('bg-neutral-800', 'text-neutral-300', 'border-neutral-700');
+      }
+      statusEl.textContent = msg;
+    }
+
+    function humanSize(bytes) {
+      if (bytes < 1024) return bytes + ' B';
+      if (bytes < 1024 * 1024) return (bytes / 1024).toFixed(1) + ' KB';
+      return (bytes / (1024 * 1024)).toFixed(2) + ' MB';
+    }
+
+    function selectFile(file) {
+      if (!file) return;
+      selectedFile = file;
+      fileInfo.classList.remove('hidden');
+      fileInfo.innerHTML = '<span class="text-neutral-200">' + file.name + '</span> · ' + humanSize(file.size);
+      convertBtn.disabled = false;
+      statusEl.classList.add('hidden');
+    }
+
+    fileInput.addEventListener('change', (e) => selectFile(e.target.files[0]));
+
+    ['dragenter', 'dragover'].forEach((ev) =>
+      dropzone.addEventListener(ev, (e) => {
+        e.preventDefault();
+        dropzone.classList.add('border-indigo-500/70', 'bg-indigo-500/10');
+      })
+    );
+    ['dragleave', 'drop'].forEach((ev) =>
+      dropzone.addEventListener(ev, (e) => {
+        e.preventDefault();
+        dropzone.classList.remove('border-indigo-500/70', 'bg-indigo-500/10');
+      })
+    );
+    dropzone.addEventListener('drop', (e) => {
+      if (e.dataTransfer.files.length) selectFile(e.dataTransfer.files[0]);
+    });
+
+    convertBtn.addEventListener('click', async () => {
+      if (!selectedFile) return;
+      convertBtn.disabled = true;
+      copyBtn.disabled = true;
+      downloadBtn.disabled = true;
+      setStatus('Mengonversi...', 'info');
+
+      const formData = new FormData();
+      formData.append('file', selectedFile);
+
+      try {
+        const res = await fetch('/api/convert', { method: 'POST', body: formData });
+        if (res.redirected) {
+          window.location.href = res.url;
+          return;
+        }
+        const data = await res.json();
+        if (!res.ok) {
+          throw new Error(data.detail || 'Gagal mengonversi file.');
+        }
+        output.value = data.markdown;
+        resultFilename = data.filename || 'output.md';
+        copyBtn.disabled = false;
+        downloadBtn.disabled = false;
+        setStatus('Berhasil dikonversi ke Markdown.', 'success');
+      } catch (err) {
+        setStatus(err.message || 'Terjadi kesalahan.', 'error');
+      } finally {
+        convertBtn.disabled = false;
+      }
+    });
+
+    copyBtn.addEventListener('click', async () => {
+      try {
+        await navigator.clipboard.writeText(output.value);
+        setStatus('Markdown disalin ke clipboard.', 'success');
+      } catch (err) {
+        setStatus('Gagal menyalin ke clipboard.', 'error');
+      }
+    });
+
+    downloadBtn.addEventListener('click', () => {
+      const blob = new Blob([output.value], { type: 'text/markdown;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = resultFilename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    });
+  </script>
+</body>
+</html>
