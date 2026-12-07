@@ -9,11 +9,20 @@ from fastapi.templating import Jinja2Templates
 from markitdown import MarkItDown
 from starlette.middleware.sessions import SessionMiddleware
 
+
+def env_bool(name: str, default: bool = False) -> bool:
+    raw = os.getenv(name)
+    if raw is None:
+        return default
+    return raw.strip().lower() in ("1", "true", "yes", "on")
+
+
+AUTH_ENABLED = env_bool("AUTH_ENABLED", True)
 APP_USERNAME = os.getenv("APP_USERNAME", "admin")
 APP_PASSWORD = os.getenv("APP_PASSWORD", "")
 SECRET_KEY = os.getenv("SECRET_KEY", "")
 MAX_UPLOAD_MB = int(os.getenv("MAX_UPLOAD_MB", "50"))
-HTTPS_ONLY = os.getenv("HTTPS_ONLY", "false").strip().lower() in ("1", "true", "yes", "on")
+HTTPS_ONLY = env_bool("HTTPS_ONLY", False)
 
 MAX_UPLOAD_BYTES = MAX_UPLOAD_MB * 1024 * 1024
 
@@ -32,16 +41,21 @@ app.add_middleware(
 
 
 def is_authenticated(request: Request) -> bool:
+    if not AUTH_ENABLED:
+        return True
     return request.session.get("authenticated") is True
 
 
 @app.get("/login", response_class=HTMLResponse)
 async def login_page(request: Request):
+    if not AUTH_ENABLED:
+        return RedirectResponse(url="/", status_code=303)
     if is_authenticated(request):
         return RedirectResponse(url="/", status_code=303)
     return templates.TemplateResponse(
-        "login.html",
-        {"request": request, "error": None},
+        request=request,
+        name="login.html",
+        context={"error": None},
     )
 
 
@@ -51,6 +65,8 @@ async def login_submit(
     username: str = Form(""),
     password: str = Form(""),
 ):
+    if not AUTH_ENABLED:
+        return RedirectResponse(url="/", status_code=303)
     username_ok = secrets.compare_digest(username, APP_USERNAME)
     password_ok = secrets.compare_digest(password, APP_PASSWORD)
     if username_ok and password_ok:
@@ -58,14 +74,17 @@ async def login_submit(
         request.session["username"] = username
         return RedirectResponse(url="/", status_code=303)
     return templates.TemplateResponse(
-        "login.html",
-        {"request": request, "error": "Username atau password salah."},
+        request=request,
+        name="login.html",
+        context={"error": "Username atau password salah."},
         status_code=401,
     )
 
 
 @app.post("/logout")
 async def logout(request: Request):
+    if not AUTH_ENABLED:
+        return RedirectResponse(url="/", status_code=303)
     request.session.clear()
     return RedirectResponse(url="/login", status_code=303)
 
@@ -75,9 +94,10 @@ async def index(request: Request):
     if not is_authenticated(request):
         return RedirectResponse(url="/login", status_code=303)
     return templates.TemplateResponse(
-        "index.html",
-        {
-            "request": request,
+        request=request,
+        name="index.html",
+        context={
+            "auth_enabled": AUTH_ENABLED,
             "username": request.session.get("username", ""),
             "max_upload_mb": MAX_UPLOAD_MB,
         },
@@ -87,7 +107,10 @@ async def index(request: Request):
 @app.post("/api/convert")
 async def convert(request: Request, file: UploadFile = File(...)):
     if not is_authenticated(request):
-        return RedirectResponse(url="/login", status_code=303)
+        return JSONResponse(
+            {"detail": "Autentikasi diperlukan. Silakan login terlebih dahulu."},
+            status_code=401,
+        )
 
     original_name = file.filename or "file"
     tmp_path = None

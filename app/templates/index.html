@@ -24,6 +24,7 @@
         </div>
       </div>
       <div class="flex items-center gap-3">
+        {% if auth_enabled %}
         <span class="hidden text-xs text-neutral-400 sm:inline">{{ username }}</span>
         <form method="post" action="/logout">
           <button type="submit"
@@ -31,6 +32,11 @@
             Logout
           </button>
         </form>
+        {% else %}
+        <span class="rounded-lg border border-amber-500/30 bg-amber-500/10 px-2.5 py-1 text-xs font-medium text-amber-400">
+          Auth: Disabled
+        </span>
+        {% endif %}
       </div>
     </div>
   </header>

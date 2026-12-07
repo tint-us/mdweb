@@ -7,8 +7,9 @@ services:
     ports:
       - "${APP_PORT:-8086}:8000"
     environment:
-      APP_USERNAME: ${APP_USERNAME}
-      APP_PASSWORD: ${APP_PASSWORD}
-      SECRET_KEY: ${SECRET_KEY}
-      MAX_UPLOAD_MB: ${MAX_UPLOAD_MB}
-      HTTPS_ONLY: ${HTTPS_ONLY}
+      AUTH_ENABLED: ${AUTH_ENABLED:-true}
+      APP_USERNAME: ${APP_USERNAME:-admin}
+      APP_PASSWORD: ${APP_PASSWORD:-}
+      SECRET_KEY: ${SECRET_KEY:-}
+      MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-50}
+      HTTPS_ONLY: ${HTTPS_ONLY:-false}

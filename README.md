@@ -2,23 +2,31 @@
 
 Aplikasi web Dockerized untuk mengonversi berbagai format dokumen menjadi **Markdown** menggunakan [Microsoft MarkItDown](https://github.com/microsoft/markitdown). Dibangun dengan **Python FastAPI** dan antarmuka **Tailwind CSS** dark-mode yang minimalis.
 
-Aplikasi ini dilindungi halaman login berbasis session cookie, dikonfigurasi penuh melalui variabel `.env`, sehingga mudah dipindahkan dari mesin **Dev** ke **Prod**.
+Aplikasi ini mendukung dua mode operasi yang dikonfigurasi lewat `.env`:
+
+- **Mode Dengan Login** (`AUTH_ENABLED=true`) — dilindungi halaman login berbasis session cookie.
+- **Mode Tanpa Login** (`AUTH_ENABLED=false`) — cocok untuk jaringan internal/terpercaya, langsung membuka halaman konverter.
+
+Repository: `https://github.com/tint-us/mdweb` · Direktori deploy: `/opt/mdweb`
 
 ---
 
-## Fitur
+## Deskripsi & Fitur Utama
 
 - Konversi dokumen ke Markdown langsung di antarmuka web.
-- Drag-and-drop / file picker dengan validasi ukuran file.
+- Drag-and-drop / file picker dengan validasi ukuran file (`MAX_UPLOAD_MB`).
 - Output Markdown mentah dalam panel monospace.
 - Tombol **Copy MD** (clipboard) dan **Download .md**.
-- Autentikasi login (session cookie, `HttpOnly`, `SameSite=Lax`, dukungan `HTTPS_ONLY`).
-- Konfigurasi via `.env` untuk migrasi Dev → Prod tanpa mengubah kode.
+- Autentikasi login opsional (session cookie, `SameSite=Lax`, dukungan `HTTPS_ONLY`).
+- Mode tanpa login untuk jaringan internal (tombol Logout otomatis disembunyikan).
+- Konfigurasi penuh via `.env` untuk migrasi Dev → Prod tanpa mengubah kode.
 - Container Docker dengan `restart: unless-stopped`.
 
 ### Format File yang Didukung
 
 `.pdf`, `.doc`, `.docx`, `.ppt`, `.pptx`, `.xls`, `.xlsx`, `.csv`, `.json`, `.xml`, `.html`, `.txt`, `.zip`, `.epub`, `.mp3`, `.wav`
+
+> Dukungan format mengikuti kemampuan MarkItDown dengan ekstraksi `markitdown[all]` (PDF, DOCX, XLSX, PPTX, HTML, CSV, JSON, XML, ZIP, EPUB, audio, dan lainnya).
 
 ---
 
@@ -42,7 +50,7 @@ Aplikasi ini dilindungi halaman login berbasis session cookie, dikonfigurasi pen
 
 ---
 
-## Konfigurasi `.env`
+## Parameter Konfigurasi (`.env`)
 
 Salin template terlebih dahulu:
 
@@ -50,14 +58,15 @@ Salin template terlebih dahulu:
 cp .env.example .env
 ```
 
-| Variabel        | Deskripsi                                                                                  | Contoh                        |
-| --------------- | ------------------------------------------------------------------------------------------ | ----------------------------- |
-| `APP_PORT`      | Port host yang dipublikasikan. Container tetap berjalan di port internal `8000`.           | `8086`                        |
-| `APP_USERNAME`  | Username untuk login halaman web.                                                          | `admin`                       |
-| `APP_PASSWORD`  | Password untuk login. Gunakan password kuat untuk Prod.                                    | `GantiPasswordKuat123!`       |
-| `SECRET_KEY`    | Kunci rahasia untuk menandatangani session cookie. **Ganti di Prod.**                      | `openssl rand -hex 32`        |
-| `MAX_UPLOAD_MB` | Batas ukuran file yang dapat diunggah (dalam MB).                                          | `50`                          |
-| `HTTPS_ONLY`    | Jika `true`, cookie hanya dikirim lewat HTTPS. Set `true` bila berada di balik HTTPS/Proxy. | `false`                       |
+| Variabel        | Deskripsi                                                                                             | Nilai Default                  |
+| --------------- | ----------------------------------------------------------------------------------------------------- | ------------------------------ |
+| `APP_PORT`      | Port host yang dipublikasikan ke publik. Container tetap berjalan di port internal `8000`.            | `8086`                         |
+| `AUTH_ENABLED`  | `true`/`false` — mengaktifkan atau menonaktifkan halaman login. Parsing case-insensitive.            | `true`                         |
+| `APP_USERNAME`  | Username login. Hanya dipakai saat `AUTH_ENABLED=true`.                                                | `admin`                        |
+| `APP_PASSWORD`  | Password login. Hanya dipakai saat `AUTH_ENABLED=true`. Gunakan password kuat untuk Prod.             | `GantiPasswordKuat123!`        |
+| `SECRET_KEY`    | Kunci rahasia untuk menandatangani session cookie. **Wajib diganti di Prod.**                         | `ganti-dengan-random-hex-64…` |
+| `MAX_UPLOAD_MB` | Batas maksimal ukuran file upload (dalam MB).                                                         | `50`                           |
+| `HTTPS_ONLY`    | `true`/`false` — jika `true`, cookie hanya dikirim lewat HTTPS (di belakang reverse proxy/Tunnel).    | `false`                        |
 
 ### Generate `SECRET_KEY`
 
@@ -65,126 +74,96 @@ cp .env.example .env
 openssl rand -hex 32
 ```
 
-Salin hasilnya ke `SECRET_KEY` di `.env`. Nilai ini menghasilkan 64 karakter hex.
+Salin hasilnya (64 karakter hex) ke `SECRET_KEY` di `.env`.
 
-> **Catatan:** `.env` sudah terdaftar di `.gitignore` sehingga tidak akan ikut ter-commit. Jangan pernah membagikan `.env` berisi kredensial Prod.
-
----
-
-## Deploy di Mesin Dev
-
-1. **Masuk ke direktori proyek**
-
-   ```bash
-   cd /path/ke/markitdown-web
-   ```
-
-2. **Siapkan file `.env`** (jika belum ada)
-
-   ```bash
-   cp .env.example .env
-   ```
-
-3. **Build dan jalankan container**
-
-   ```bash
-   docker compose up -d --build
-   ```
-
-4. **Verifikasi container berjalan**
-
-   ```bash
-   docker compose ps
-   docker compose logs -f markitdown-web
-   ```
-
-5. **Akses aplikasi** di `http://localhost:8086` (sesuai `APP_PORT`), lalu login dengan kredensial `APP_USERNAME` / `APP_PASSWORD`.
+> **Catatan:** `.env` sudah terdaftar di `.gitignore` sehingga tidak ikut ter-commit. Jangan pernah membagikan `.env` berisi kredensial Prod.
 
 ---
 
-## Migrasi / Deploy Ulang ke Mesin Prod
+## Panduan Instalasi & Deploy dari GitHub ke `/opt/mdweb`
 
-Migrasi dapat dilakukan dengan dua cara. Keduanya berakhir pada langkah `docker compose up -d --build` yang sama.
-
-### Cara A — Via Git (clone / pull)
-
-Di mesin Prod:
+### 1. Clone repository
 
 ```bash
-# Pertama kali
-git clone <URL_REPOSITORI> markitdown-web
-cd markitdown-web
-
-# Untuk update berikutnya
-git pull
+git clone https://github.com/tint-us/mdweb.git /opt/mdweb
 ```
 
-Karena `.env` tidak di-commit, buat `.env` baru di Prod (langkah konfigurasi di bawah).
-
-### Cara B — Copy Direktori
-
-Dari mesin Dev:
+### 2. Masuk ke direktori & siapkan `.env`
 
 ```bash
-rsync -av --exclude '.env' --exclude '__pycache__' --exclude '.venv' \
-  ./markitdown-web/ user@prod-host:/opt/markitdown-web/
+cd /opt/mdweb
+cp .env.example .env
+openssl rand -hex 32   # salin hasilnya ke SECRET_KEY di .env
 ```
 
-Atau gunakan `scp`/`tar` sesuai kebutuhan. Pastikan `.env` **dibuat ulang** di Prod, bukan disalin dari Dev.
+### 3. Pilih mode konfigurasi
 
-### Langkah Konfigurasi Prod (wajib)
+#### Mode Dengan Login (`AUTH_ENABLED=true`) — rekomendasi untuk akses publik
 
-1. **Buat `.env` di Prod**
+```env
+APP_PORT=8086
+AUTH_ENABLED=true
+APP_USERNAME=admin
+APP_PASSWORD=GantiPasswordKuat123!
+SECRET_KEY=<hasil openssl rand -hex 32>
+MAX_UPLOAD_MB=50
+HTTPS_ONLY=false
+```
 
-   ```bash
-   cp .env.example .env
-   ```
+#### Mode Tanpa Login (`AUTH_ENABLED=false`) — jaringan internal / terpercaya
 
-2. **Sesuaikan nilai untuk Prod** — buka `.env` dan ubah:
+```env
+APP_PORT=8086
+AUTH_ENABLED=false
+APP_USERNAME=admin
+APP_PASSWORD=GantiPasswordKuat123!
+SECRET_KEY=<hasil openssl rand -hex 32>
+MAX_UPLOAD_MB=50
+HTTPS_ONLY=false
+```
 
-   - `APP_PORT` → port publik yang diinginkan (mis. `80`/`443` bila di belakang reverse proxy, atau port lain).
-   - `APP_USERNAME` / `APP_PASSWORD` → kredensial baru yang kuat.
-   - `SECRET_KEY` → hasil `openssl rand -hex 32` **yang baru**.
-   - `MAX_UPLOAD_MB` → sesuai kebijakan server Prod.
-   - `HTTPS_ONLY=true` bila aplikasi diakses lewat HTTPS (disarankan untuk Prod).
+> Pada mode tanpa login, `APP_USERNAME`/`APP_PASSWORD` diabaikan, route `/login` & `/logout` otomatis redirect ke `/`, dan navbar menampilkan badge `Auth: Disabled`.
 
-3. **Build dan jalankan**
+#### Mengubah port publish
 
-   ```bash
-   docker compose up -d --build
-   ```
+Cukup ubah `APP_PORT` di `.env`, misalnya `APP_PORT=8090`, lalu recreate container. Container secara internal tetap di port `8000`.
 
-4. **Verifikasi**
+### 4. Jalankan container
 
-   ```bash
-   docker compose ps
-   docker compose logs --tail=50 markitdown-web
-   curl -I http://localhost:<APP_PORT>/
-   ```
+```bash
+docker compose up -d --build
+```
 
-   `GET /` seharusnya mengembalikan `303` redirect ke `/login`.
+Akses aplikasi di `http://localhost:8086` (sesuai `APP_PORT`).
 
-> **Penting:** Jika Prod menggunakan reverse proxy (Nginx/Caddy/Traefik) dengan HTTPS, set `HTTPS_ONLY=true`. Bila mengakses langsung via HTTP biasa (tanpa TLS), biarkan `HTTPS_ONLY=false` agar session cookie tetap berfungsi.
+#### Alternatif: override parameter langsung via CLI (tanpa edit `.env`)
+
+```bash
+APP_PORT=8090 AUTH_ENABLED=false docker compose up -d --build
+```
+
+> Override environment variabel seperti ini hanya berlaku selama perintah dijalankan; untuk konfigurasi permanen tetap update `.env`.
 
 ---
 
-## Operasional Harian
+## Cara Update dari Repo & Operasional Harian
 
-| Kebutuhan                | Perintah                                              |
-| ------------------------ | ----------------------------------------------------- |
-| Cek status container     | `docker compose ps`                                   |
-| Lihat log (real-time)    | `docker compose logs -f markitdown-web`               |
-| Lihat log (50 baris)     | `docker compose logs --tail=50 markitdown-web`        |
-| Restart aplikasi         | `docker compose restart markitdown-web`               |
-| Hentikan container       | `docker compose down`                                 |
-| Hentikan + hapus volume  | `docker compose down -v`                              |
-
-### Update Kode
+### Update kode dari repository
 
 ```bash
-git pull                      # atau copy file terbaru
-docker compose up -d --build  # rebuild image & recreate container
+cd /opt/mdweb && git pull origin main && docker compose up -d --build
 ```
+
+### Operasional harian
+
+| Kebutuhan             | Perintah                                          |
+| --------------------- | ------------------------------------------------- |
+| Cek status container  | `docker compose ps`                               |
+| Lihat log (real-time) | `docker compose logs -f`                          |
+| Lihat log (50 baris)  | `docker compose logs --tail=50 markitdown-web`    |
+| Restart service       | `docker compose restart markitdown-web`           |
+| Hentikan container    | `docker compose down`                             |
+| Hentikan + hapus volume | `docker compose down -v`                        |
 
 ### Ganti Password / Kredensial
 
@@ -198,6 +177,18 @@ docker compose up -d --build  # rebuild image & recreate container
 3. Logout dari browser lalu login kembali dengan kredensial baru.
 
 > Perubahan `SECRET_KEY` akan membatalkan semua session aktif; semua pengguna harus login ulang.
+
+---
+
+## Verifikasi Cepat
+
+```bash
+# Mode login (AUTH_ENABLED=true)
+curl -I http://localhost:8086/        # mengharapkan 303 redirect ke /login
+
+# Mode tanpa login (AUTH_ENABLED=false)
+curl -I http://localhost:8086/        # mengharapkan 200 OK
+```
 
 ---
 
